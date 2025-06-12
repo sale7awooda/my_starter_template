@@ -32,7 +32,7 @@ class MyApp extends StatelessWidget {
       designSize: const Size(375, 812),
       minTextAdapt: true,
       builder: (_, __) => MaterialApp.router(
-        title: 'Flutter Starter',
+        title: 'Amoon Clinic & TC',
         routerConfig: goRouter,
         localizationsDelegates: context.localizationDelegates,
         supportedLocales: context.supportedLocales,

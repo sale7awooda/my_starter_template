@@ -31,10 +31,9 @@
 //     );
 //   }
 // }
+import 'package:amoon_clinic_and_tc/core/services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:starter_template/core/services/auth_service.dart';
-// import 'auth_controller.dart';
 
 class SignUpScreen extends ConsumerWidget {
   final _emailCtrl = TextEditingController();
