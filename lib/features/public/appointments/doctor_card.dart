@@ -1,6 +1,5 @@
 import 'package:amoon_clinic_and_tc/features/public/appointments/dummy_doctor.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 // class DoctorCard extends StatelessWidget {
 //   final Doctor doctor;

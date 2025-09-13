@@ -49,8 +49,11 @@
 // }
 
 import 'package:flutter/material.dart';
-import 'package:table_calendar/table_calendar.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:table_calendar/table_calendar.dart';
+
+// import 'package:amoon_clinic_and_tc/core/config/supabase_config.dart';
 
 import '../../../../shared/widgets/app_bar.dart';
 import '../../../../shared/widgets/footer.dart';
@@ -63,103 +66,228 @@ class AppointmentsPage extends StatefulWidget {
 }
 
 class _AppointmentsPageState extends State<AppointmentsPage> {
+  final supabase = Supabase.instance.client;
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
-
-  // Map of time -> number of bookings (0 to 3)
-  Map<String, int> _slotBookings = {};
+  List<String> _timeSlots = [];
 
   @override
   void initState() {
     super.initState();
     _selectedDay = DateTime.now();
-    _generateTimeSlots(_selectedDay!);
+    _generateTimeSlots();
   }
 
-  void _generateTimeSlots(DateTime day) {
-    // Dummy data for now
-    _slotBookings = {
-      '09:00 AM': 0,
-      '10:00 AM': 1,
-      '11:30 AM': 2,
-      '01:00 PM': 3,
-      '03:00 PM': 1,
-      '04:30 PM': 0,
-    };
+  void _generateTimeSlots() {
+    _timeSlots = [
+      '09:00 AM',
+      '10:00 AM',
+      '11:00 PM',
+      '01:00 PM',
+      '02:00 PM',
+      '03:00 PM'
+    ];
   }
 
-  void _bookSlot(String time) {
-    final current = _slotBookings[time] ?? 0;
-    if (current >= 3) return;
+  void _bookSlot(String time) async {
+    final user = supabase.auth.currentUser;
 
-    setState(() {
-      _slotBookings[time] = current + 1;
-    });
+    if (user == null) {
+      _showLoginPrompt();
+      return;
+    }
 
-    EasyLoading.showSuccess(
-        'Booked $time on ${_selectedDay!.toLocal().toString().split(' ')[0]}');
+    final existing = await supabase
+        .from('appointments')
+        .select()
+        .eq('user_id', user.id)
+        .eq('date', _selectedDay!.toIso8601String().split('T').first)
+        .eq('time', time);
+
+    if (existing.isNotEmpty) {
+      EasyLoading.showError('You already booked this slot.');
+      return;
+    }
+
+    _showBookingForm(time);
   }
 
-  Color _getSlotColor(int bookedCount) {
-    switch (bookedCount) {
-      case 0:
-        return Colors.green;
-      case 1:
-        return Colors.yellow[700]!;
-      case 2:
-        return Colors.orange;
-      case 3:
-      default:
-        return Colors.red;
+  void _showLoginPrompt() {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Login Required"),
+        content: const Text("Please log in or create an account to book."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Navigate to your login/signup page
+            },
+            child: const Text("Login / Sign Up"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showBookingForm(String time) {
+    final formKey = GlobalKey<FormState>();
+    final name = TextEditingController();
+    final age = TextEditingController();
+    String gender = 'male';
+    final phone = TextEditingController();
+    final address = TextEditingController();
+    final complaints = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) {
+        return AlertDialog(
+          title: const Text("Appointment Info"),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                children: [
+                  TextFormField(
+                      controller: name,
+                      decoration: const InputDecoration(labelText: "Name"),
+                      validator: _required),
+                  TextFormField(
+                      controller: age,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: "Age"),
+                      validator: _required),
+                  DropdownButtonFormField(
+                    value: gender,
+                    items: const [
+                      DropdownMenuItem(value: 'male', child: Text("Male")),
+                      DropdownMenuItem(value: 'female', child: Text("Female")),
+                    ],
+                    onChanged: (value) => gender = value!,
+                    decoration: const InputDecoration(labelText: "Gender"),
+                  ),
+                  TextFormField(
+                      controller: phone,
+                      decoration: const InputDecoration(labelText: "Phone"),
+                      validator: _required),
+                  TextFormField(
+                      controller: address,
+                      decoration: const InputDecoration(labelText: "Address"),
+                      validator: _required),
+                  TextFormField(
+                      controller: complaints,
+                      decoration:
+                          const InputDecoration(labelText: "Complaints"),
+                      maxLines: 3),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel")),
+            ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+
+                  await _submitAppointment(
+                    name: name.text,
+                    age: int.tryParse(age.text) ?? 0,
+                    gender: gender,
+                    phone: phone.text,
+                    address: address.text,
+                    complaints: complaints.text,
+                    time: time,
+                  );
+                  Navigator.pop(context);
+                },
+                child: const Text("Confirm")),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _submitAppointment({
+    required String name,
+    required int age,
+    required String gender,
+    required String phone,
+    required String address,
+    required String complaints,
+    required String time,
+  }) async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+
+    try {
+      await supabase.from('appointments').insert({
+        'user_id': user.id,
+        'name': name,
+        'age': age,
+        'gender': gender,
+        'phone': phone,
+        'address': address,
+        'complaints': complaints,
+        'date': _selectedDay!.toIso8601String().split('T')[0],
+        'time': time,
+      });
+
+      EasyLoading.showSuccess("Appointment booked successfully");
+    } catch (e) {
+      EasyLoading.showError("Failed to book appointment");
     }
   }
+
+  String? _required(String? value) =>
+      value == null || value.isEmpty ? 'Required' : null;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: const AmoonAppBar(),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 16),
-              _buildCalendar(),
-              const SizedBox(height: 20),
-              _buildAvailableSlots(),
-              const SizedBox(height: 30),
-              const AmoonFooter(),
-            ],
-          ),
-        ),
+      body: Column(
+        children: [
+          const SizedBox(height: 20),
+          _buildCalendar(),
+          const SizedBox(height: 20),
+          _buildAvailableSlots(),
+          const SizedBox(height: 50),
+          const AmoonFooter(),
+        ],
       ),
+      // bottomNavigationBar: const AmoonFooter(),
     );
   }
 
   Widget _buildCalendar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+    return Container(
+      // height: 300,
+      padding: const EdgeInsets.symmetric(horizontal: 50),
+      // margin: const EdgeInsets.symmetric(vertical: 50),
       child: TableCalendar(
         firstDay: DateTime.now(),
         lastDay: DateTime.now().add(const Duration(days: 365)),
         focusedDay: _focusedDay,
         selectedDayPredicate: (day) => isSameDay(day, _selectedDay),
         calendarStyle: const CalendarStyle(
-          todayDecoration: BoxDecoration(
-            color: Colors.blueAccent,
-            shape: BoxShape.circle,
-          ),
-          selectedDecoration: BoxDecoration(
-            color: Color(0xFF1E88E5),
-            shape: BoxShape.circle,
-          ),
+          todayDecoration:
+              BoxDecoration(color: Colors.blueAccent, shape: BoxShape.circle),
+          selectedDecoration:
+              BoxDecoration(color: Color(0xFF1E88E5), shape: BoxShape.circle),
         ),
         onDaySelected: (selectedDay, focusedDay) {
           setState(() {
             _selectedDay = selectedDay;
             _focusedDay = focusedDay;
-            _generateTimeSlots(selectedDay); // Replace with real data
+            _generateTimeSlots();
           });
         },
       ),
@@ -167,72 +295,27 @@ class _AppointmentsPageState extends State<AppointmentsPage> {
   }
 
   Widget _buildAvailableSlots() {
-    if (_slotBookings.isEmpty) {
-      return const Center(child: Text('No available slots for this day.'));
-    }
-
-    return GridView.builder(
-      itemCount: _slotBookings.length,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 4.8,
-      ),
-      itemBuilder: (context, index) {
-        final time = _slotBookings.keys.elementAt(index);
-        final booked = _slotBookings[time]!;
-        final color = _getSlotColor(booked);
-
-        return Container(
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            border: Border.all(color: color, width: 2),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.schedule, size: 20),
-                  const SizedBox(width: 6),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        time,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      Text(
-                        "$booked/3 booked",
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              ElevatedButton(
-                onPressed: booked >= 3 ? null : () => _bookSlot(time),
+    return Expanded(
+      child: ListView.builder(
+        itemCount: _timeSlots.length,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        itemBuilder: (context, index) {
+          final time = _timeSlots[index];
+          return Card(
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            child: ListTile(
+              leading: const Icon(Icons.schedule),
+              title: Text(time),
+              trailing: ElevatedButton(
+                onPressed: () => _bookSlot(time),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  minimumSize: const Size(0, 36),
-                ),
-                child: const Text("Book", style: TextStyle(fontSize: 12)),
-              )
-            ],
-          ),
-        );
-      },
+                    backgroundColor: const Color(0xFF1E88E5)),
+                child: const Text('Book'),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

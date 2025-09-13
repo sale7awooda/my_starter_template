@@ -46,9 +46,15 @@
 // }
 import 'package:amoon_clinic_and_tc/shared/theme/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/router/app_router.dart';
 
-void main() {
+void main() async {
+  await Supabase.initialize(
+    url: 'https://xwkwgkwcxigpekdwtvxz.supabase.co',
+    anonKey:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh3a3dna3djeGlncGVrZHd0dnh6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDk2NTUzMTIsImV4cCI6MjA2NTIzMTMxMn0.mUg0Gg4v8u4AopXnreg5wDhsm9mfXlgZy6NaLyNgKJY',
+  );
   runApp(const AmoonApp());
 }
 
